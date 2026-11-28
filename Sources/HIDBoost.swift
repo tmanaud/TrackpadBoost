@@ -7,7 +7,8 @@ import IOKit.hid
 /// - `HIDPointerAccelerationMultiplier` (16.16 fixed point): linear gain applied
 ///   after the acceleration curve. macOS sets about 0.5333 for trackpads (it
 ///   varies slightly per device); any value is accepted, so it goes well past
-///   the 3.0 cap of System Settings.
+///   the 3.0 cap of System Settings. After a restart the key is unset until
+///   something writes it, and macOS then uses 1.0: that is the baseline then.
 ///
 /// Writes need a "monitor" event system client (type 1); the public simple
 /// client refuses them. This app never registers an event callback on it and
@@ -28,6 +29,8 @@ import IOKit.hid
 /// `scan()` opens a fresh client.
 final class HIDBoost {
     private static let key = "HIDPointerAccelerationMultiplier" as CFString
+    /// What macOS applies when the key is unset or 0: 1.0 in 16.16 fixed point.
+    private static let unsetValue = 0x10000
 
     /// The client of the last scan, kept alive while its services are written to.
     private var client: IOHIDEventSystemClient?
@@ -98,7 +101,9 @@ final class HIDBoost {
         } else if let now, now > 0 {
             baseline = now // first write, or macOS reset the value since ours
         } else {
-            return false
+            // Unset (as after a restart) or 0: macOS then uses 1.0
+            // (IOHIDPointerScrollFilter::setupAcceleration), so that is the baseline.
+            baseline = Self.unsetValue
         }
         // A bad value (0, NaN, infinite) would make Int() trap: stay in a sane range.
         let g = gain.isFinite ? min(max(gain, 0.1), 16) : 1
