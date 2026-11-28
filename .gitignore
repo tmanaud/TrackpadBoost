@@ -1,0 +1,5 @@
+build/
+_old/
+.signing-identity
+.release.env
+.DS_Store
