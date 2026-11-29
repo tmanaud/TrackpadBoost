@@ -3,7 +3,8 @@
 //   swiftc -parse-as-library -D PREVIEW -target arm64-apple-macos14 \
 //     -F /System/Library/PrivateFrameworks -framework MultitouchSupport \
 //     Sources/*.swift tools/renderpanel.swift -o /tmp/renderpanel
-//   /tmp/renderpanel docs/panel   # writes docs/panel-light.png and docs/panel-dark.png
+//   /tmp/renderpanel /tmp/panel   # writes /tmp/panel-light.png and /tmp/panel-dark.png
+// The light one, under a capture of the menu bar strip, is docs/menubar.png.
 import AppKit
 import SwiftUI
 

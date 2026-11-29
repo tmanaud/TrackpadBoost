@@ -30,16 +30,13 @@ movements precise.
 
 ## What it does
 
-<img align="right" width="320" src="docs/panel-light.png#gh-light-mode-only" alt="The menu bar panel: MacBook trackpad at ×4 horizontally and ×2 vertically, a mouse at ×1.5.">
-<img align="right" width="320" src="docs/panel-dark.png#gh-dark-mode-only" alt="The menu bar panel: MacBook trackpad at ×4 horizontally and ×2 vertically, a mouse at ×1.5.">
-
 - Adjust your MacBook trackpad, Magic Trackpad or mouse independently from
   the menu bar.
 - Each device returns to its original macOS speed if TrackpadBoost quits or
   crashes.
 - No network connection.
 
-<br clear="right">
+<img src="docs/menubar.png" alt="TrackpadBoost in the macOS menu bar, its panel open: MacBook trackpad at ×4 horizontally and ×2 vertically, a mouse at ×1.5.">
 
 ## Install
 
@@ -141,7 +138,7 @@ build. `release` needs `RELEASE_IDENTITY` and `NOTARY_PROFILE`, from the
 environment or `.release.env` (not tracked); see the top of `build.sh`.
 
 Building with `-D PREVIEW` turns off every write to devices and every event
-tap. `tools/renderpanel.swift` uses it to render `docs/panel-*.png`.
+tap. `tools/renderpanel.swift` uses it to render the panel shown in `docs/menubar.png`.
 
 The CI (`.github/workflows/build.yml`) builds every push and pull request,
 without secrets. Releases are made locally with `./build.sh release`, then
