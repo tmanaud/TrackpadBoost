@@ -91,14 +91,10 @@ off-screen renders of the panel.
 
 ## Continuous integration
 
-- `.github/workflows/build.yml` builds every push and pull request (ad hoc
-  signature, no secrets).
-- `.github/workflows/release.yml` runs on a `vX.Y` tag matching
-  `CFBundleShortVersionString`: it imports the Developer ID identity into a
-  temporary keychain, notarizes with an App Store Connect API key, and
-  publishes `TrackpadBoost-X.Y.zip` as a GitHub release. It needs the
-  repository secrets listed at the top of that file, in an environment named
-  `release`.
+`.github/workflows/build.yml` builds every push and pull request (ad hoc
+signature, no secrets). Releases are made locally: `./build.sh release`,
+then `gh release create vX.Y build/TrackpadBoost-X.Y.zip`, so the Developer
+ID key never leaves the Mac.
 
 ## License
 
