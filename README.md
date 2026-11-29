@@ -1,22 +1,21 @@
 <h1><img src="docs/icon.png" width="48" height="48" alt="" align="top"> TrackpadBoost</h1>
 
-Cross two or three 4K displays in one swipe: set each trackpad or mouse to as
-much as 8× its macOS pointer speed.
+Set each trackpad or mouse to as much as 8× its macOS pointer speed.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.gif">
-  <img src="docs/demo-light.gif" alt="Three 4K displays. At the macOS maximum speed, crossing them takes 4 swipes of the trackpad; with TrackpadBoost ×4, one swipe.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.webp">
+  <img src="docs/demo-light.webp" alt="Three 4K displays. At the macOS maximum speed, crossing them takes 4 swipes of the trackpad; with TrackpadBoost ×4, one swipe.">
 </picture>
 
 ## Why
 
+<img align="right" width="440" src="docs/settings-light.png#gh-light-mode-only" alt="System Settings › Trackpad: the Tracking speed slider is already at its maximum.">
+<img align="right" width="440" src="docs/settings-dark.png#gh-dark-mode-only" alt="System Settings › Trackpad: the Tracking speed slider is already at its maximum.">
+
 Even at **Fast**, the highest trackpad speed in System Settings, crossing two
 or three external 4K displays can take several swipes.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png">
-  <img src="docs/settings-light.png" width="600" alt="System Settings › Trackpad: the Tracking speed slider is already at Fast, its maximum.">
-</picture>
+<br clear="right">
 
 ## Separate horizontal and vertical speeds
 
@@ -35,31 +34,26 @@ movements precise.
 <img align="right" width="320" src="docs/panel-dark.png#gh-dark-mode-only" alt="The menu bar panel: MacBook trackpad at ×4 horizontally and ×2 vertically, a mouse at ×1.5.">
 
 - Adjust your MacBook trackpad, Magic Trackpad or mouse independently from
-  the menu bar, from ×0.5 to ×8.
+  the menu bar.
 - Each device returns to its original macOS speed if TrackpadBoost quits or
   crashes.
 - No network connection.
-
-Requires macOS 14 or later on Apple silicon.
 
 <br clear="right">
 
 ## Install
 
-**[Download for macOS](../../releases/latest)**: signed with a Developer ID
-and notarized by Apple.
+<a href="../../releases/latest"><img src="docs/download.png" width="348" alt="Download for macOS: macOS 14+, Apple silicon, signed and notarized"></a>
 
-1. Unzip and move `TrackpadBoost.app` to `/Applications`, then open it (the
-   login item breaks if the app runs from Downloads).
-2. Grant the Accessibility permission from the menu bar panel. Nothing changes
-   until it is given.
+1. Move `TrackpadBoost.app` to `/Applications` and open it.
+2. Grant the required Accessibility permission from the menu bar panel.
 
 ## How it works
 
 TrackpadBoost multiplies pointer speed after macOS applies its acceleration
 curve.
 
-### “Private API” sounds scary. It isn’t.
+## “Private API” sounds scary. It isn’t.
 
 Apple keeps a secret garden: frameworks its own apps use every day (System
 Settings, Universal Control, Sidecar) but that other developers may not touch,
@@ -79,8 +73,10 @@ requires gatekeepers to give developers the OS features their own apps use,
 and in 2025 the Commission ordered Apple to open nine iPhone features. The Mac
 isn’t covered yet. Until then, we climb the fence politely.
 
+---
+
 <details>
-<summary><b>Details: what it touches and what it can see</b></summary>
+<summary><b>What it touches and what it can see</b></summary>
 
 - **Speed**: writes the per-device `HIDPointerAccelerationMultiplier` of each
   trackpad and mouse through a monitor `IOHIDEventSystemClient`. The app
@@ -107,11 +103,14 @@ isn’t covered yet. Until then, we climb the fence politely.
 
 </details>
 
-## Uninstall
+<details>
+<summary><b>Uninstall</b></summary>
 
 Quit TrackpadBoost from its panel (this restores the macOS speeds), turn off
 "Open at login" first if you had turned it on, delete the app, and remove its
 entry from System Settings › Privacy & Security › Accessibility.
+
+</details>
 
 <details>
 <summary><b>If a device stays too fast or too slow</b></summary>
@@ -124,7 +123,8 @@ device, or restarting the Mac, also brings back the macOS speed.
 
 </details>
 
-## Build from source
+<details>
+<summary><b>Build from source</b></summary>
 
 Needs the Xcode 16 command line tools or later (Swift 5.10+).
 
@@ -148,6 +148,6 @@ without secrets. Releases are made locally with `./build.sh release`, then
 `gh release create vX.Y build/TrackpadBoost-X.Y.zip`, so the Developer ID key
 never leaves the Mac.
 
-## License
+</details>
 
-MIT, see [LICENSE](LICENSE).
+MIT license, see [LICENSE](LICENSE).
