@@ -1,8 +1,10 @@
 #!/bin/zsh
 # ./build.sh           builds build/TrackpadBoost.app
 # ./build.sh install   also installs it in ~/Applications and opens it
-# ./build.sh release   signs with Developer ID, notarizes, staples, and zips
-#                      it as build/TrackpadBoost-<version>.zip for a GitHub release
+# ./build.sh release   signs with Developer ID, notarizes and staples the app,
+#                      then packs it in build/TrackpadBoost-<version>.dmg (with
+#                      an Applications shortcut), itself signed, notarized and
+#                      stapled, for a GitHub release
 #
 # Local builds: sign with a stable identity so the Accessibility grant survives
 # rebuilds: put its name or SHA-1 in IDENTITY or in .signing-identity (not
@@ -45,18 +47,31 @@ if [[ "$MODE" == "release" ]]; then
   codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
   codesign --verify --strict --verbose=2 "$APP"
   VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
-  ZIP="build/TrackpadBoost-$VERSION.zip"
-  rm -f "$ZIP"
-  # Submit a temporary archive; the release name only appears once every check passed.
+  DMG="build/TrackpadBoost-$VERSION.dmg"
+  rm -f "$DMG"
+  notarize() { # file to submit
+    xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$ICONTMP/notary.log"
+    grep -q "status: Accepted" "$ICONTMP/notary.log" || { echo "Notarization not accepted: $1" >&2; exit 1; }
+  }
+  # 1. The app, so it carries its own ticket once copied out of the disk image.
   ditto -c -k --keepParent "$APP" "$ICONTMP/submit.zip"
-  xcrun notarytool submit "$ICONTMP/submit.zip" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$ICONTMP/notary.log"
-  grep -q "status: Accepted" "$ICONTMP/notary.log" || { echo "Notarization not accepted" >&2; exit 1; }
+  notarize "$ICONTMP/submit.zip"
   xcrun stapler staple "$APP"
   xcrun stapler validate "$APP"
   spctl --assess --type execute --verbose=2 "$APP"
-  ditto -c -k --keepParent "$APP" "$ICONTMP/release.zip"  # with the ticket stapled
-  mv "$ICONTMP/release.zip" "$ZIP"
-  echo "Release ready: $ZIP"
+  # 2. The disk image: the app and a shortcut to drag it onto.
+  mkdir -p "$ICONTMP/dmg"
+  ditto "$APP" "$ICONTMP/dmg/TrackpadBoost.app"
+  ln -s /Applications "$ICONTMP/dmg/Applications"
+  hdiutil create -volname "TrackpadBoost" -srcfolder "$ICONTMP/dmg" -fs APFS -format UDZO -ov "$ICONTMP/release.dmg" >/dev/null
+  codesign --force --timestamp --sign "$IDENTITY" "$ICONTMP/release.dmg"
+  notarize "$ICONTMP/release.dmg"
+  xcrun stapler staple "$ICONTMP/release.dmg"
+  xcrun stapler validate "$ICONTMP/release.dmg"
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$ICONTMP/release.dmg"
+  # The release name only appears once every check passed.
+  mv "$ICONTMP/release.dmg" "$DMG"
+  echo "Release ready: $DMG"
 else
   codesign --force --options runtime --sign "$IDENTITY" "$APP"
 fi

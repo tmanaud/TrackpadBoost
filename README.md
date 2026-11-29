@@ -36,13 +36,13 @@ movements precise.
   crashes.
 - No network connection.
 
-<img src="docs/menubar.png" alt="TrackpadBoost in the macOS menu bar, its panel open: MacBook trackpad at ×4 horizontally and ×2 vertically, a mouse at ×1.5.">
+<img src="docs/menubar.png" alt="TrackpadBoost in the macOS menu bar, next to the clock, its panel open: MacBook trackpad at ×2.3, Magic Trackpad not connected.">
 
 ## Install
 
 <a href="../../releases/latest"><img src="docs/download.png" width="348" alt="Download for macOS: macOS 14+, Apple silicon, signed and notarized"></a>
 
-1. Move `TrackpadBoost.app` to `/Applications` and open it.
+1. Open the disk image and drag TrackpadBoost onto Applications, then open it.
 2. Grant the required Accessibility permission from the menu bar panel.
 
 ## How it works
@@ -128,7 +128,7 @@ Needs the Xcode 16 command line tools or later (Swift 5.10+).
 ```sh
 ./build.sh          # builds build/TrackpadBoost.app
 ./build.sh install  # also copies it to ~/Applications and opens it
-./build.sh release  # Developer ID signature, notarization, stapling, zip
+./build.sh release  # Developer ID signature, notarization, stapling, DMG
 ```
 
 To keep the Accessibility permission across rebuilds, sign with a stable
@@ -138,11 +138,11 @@ build. `release` needs `RELEASE_IDENTITY` and `NOTARY_PROFILE`, from the
 environment or `.release.env` (not tracked); see the top of `build.sh`.
 
 Building with `-D PREVIEW` turns off every write to devices and every event
-tap. `tools/renderpanel.swift` uses it to render the panel shown in `docs/menubar.png`.
+tap. `tools/renderpanel.swift` uses it to render the panel off-screen.
 
 The CI (`.github/workflows/build.yml`) builds every push and pull request,
 without secrets. Releases are made locally with `./build.sh release`, then
-`gh release create vX.Y build/TrackpadBoost-X.Y.zip`, so the Developer ID key
+`gh release create vX.Y build/TrackpadBoost-X.Y.dmg`, so the Developer ID key
 never leaves the Mac.
 
 </details>
