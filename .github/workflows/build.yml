@@ -1,0 +1,18 @@
+# Every push and pull request: the app builds (signed ad hoc, no secrets needed).
+name: Build
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: ./build.sh
+      - name: Check the signature
+        run: codesign --verify --strict --verbose=2 build/TrackpadBoost.app
+      - name: Type-check the off-screen preview build
+        run: swiftc -parse-as-library -D PREVIEW -typecheck -target arm64-apple-macos14 -F /System/Library/PrivateFrameworks Sources/*.swift

@@ -10,10 +10,21 @@ import CoreGraphics
 /// the location of each move/drag event before the window server positions
 /// the cursor. It receives pointer moves and drags only, never key presses.
 /// Needs the Accessibility permission.
+///
+/// The tap runs on its own thread (`TapThread`), not the main one: while it
+/// exists every pointer move waits for its callback, so a busy main thread
+/// (a rescan, SwiftUI) must not freeze the cursor. `lock` guards the state
+/// shared between the two threads.
 final class AxisTap {
+    private let lock = NSLock()
+    private var _yScales: [UInt64: Double] = [:]
     /// Vertical scale per trackpad registry ID.
-    var yScales: [UInt64: Double] = [:]
+    var yScales: [UInt64: Double] {
+        get { lock.lock(); defer { lock.unlock() }; return _yScales }
+        set { lock.lock(); _yScales = newValue; lock.unlock() }
+    }
     private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
     /// The cursor position this tap set last: the base of the next move, so a
     /// location clamped at a screen edge is never used as the previous point.
     private var lastSet: CGPoint?
@@ -41,10 +52,11 @@ final class AxisTap {
         guard let t = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
                                         eventsOfInterest: mask, callback: axisTapCallback,
                                         userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
-        tap = t
         refreshDisplays()
-        let src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+        let src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)!
+        lock.lock(); tap = t; source = src; lock.unlock()
+        CFRunLoopAddSource(TapThread.shared.runLoop, src, .commonModes)
+        CFRunLoopWakeUp(TapThread.shared.runLoop)
         CGEvent.tapEnable(tap: t, enable: true)
         return CGEvent.tapIsEnabled(tap: t)
     }
@@ -52,25 +64,35 @@ final class AxisTap {
     func stop() {
         guard let t = tap else { return }
         CGEvent.tapEnable(tap: t, enable: false)
+        if let src = source { CFRunLoopRemoveSource(TapThread.shared.runLoop, src, .commonModes) }
         CFMachPortInvalidate(t)
+        lock.lock()
         tap = nil
+        source = nil
         lastSet = nil
         dyRemainder = 0
+        lock.unlock()
     }
 
     func refreshDisplays() {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var n: UInt32 = 0
         guard CGGetActiveDisplayList(16, &ids, &n) == .success else { return }
-        displays = ids.prefix(Int(n)).map { CGDisplayBounds($0) }
+        let bounds = ids.prefix(Int(n)).map { CGDisplayBounds($0) }
+        lock.lock(); displays = bounds; lock.unlock()
     }
 
+    /// Runs on the tap thread.
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        lock.lock(); defer { lock.unlock() }
+        if type == .tapDisabledByTimeout {
             if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
             return event
         }
-        guard let id = TouchActivity.activeDevice(), let yScale = yScales[id], yScale != 1 else {
+        // Disabled by user input (secure input): left off; `start` turns it
+        // back on at the next rescan if it is still wanted.
+        if type == .tapDisabledByUserInput { return event }
+        guard let id = TouchActivity.activeDevice(), let yScale = _yScales[id], yScale != 1 else {
             lastSet = nil
             dyRemainder = 0
             return event
@@ -99,6 +121,30 @@ final class AxisTap {
         event.setDoubleValueField(.mouseEventDeltaY, value: whole)
         lastSet = p
         return event
+    }
+}
+
+/// A thread that only runs a run loop, for the event tap.
+private final class TapThread: Thread {
+    static let shared: TapThread = {
+        let t = TapThread()
+        t.name = "AxisTap"
+        t.qualityOfService = .userInteractive
+        t.start()
+        t.ready.wait()
+        return t
+    }()
+
+    private let ready = DispatchSemaphore(value: 0)
+    private(set) var runLoop: CFRunLoop!
+
+    override func main() {
+        runLoop = CFRunLoopGetCurrent()
+        // A run loop with no source returns at once: keep an empty one in it.
+        var ctx = CFRunLoopSourceContext()
+        CFRunLoopAddSource(runLoop, CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &ctx), .commonModes)
+        ready.signal()
+        while true { CFRunLoopRun() }
     }
 }
 

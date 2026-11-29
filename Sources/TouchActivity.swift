@@ -15,6 +15,8 @@ import IOKit
 /// Devices are keyed by the registry ID of their multitouch service, which is
 /// also the registry ID of the matching `IOHIDServiceClient`. Monitoring runs
 /// only while some trackpad has split axes (`sync`), and stops otherwise.
+/// Only trackpads are monitored: a Magic Mouse is a multitouch device too, and
+/// a hand resting on it would otherwise take over as the active device.
 enum TouchActivity {
     private struct Device {
         let ref: AnyObject // keeps the MTDevice alive
@@ -28,15 +30,17 @@ enum TouchActivity {
 
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime } // monotonic
 
-    /// Starts monitoring the connected trackpads not monitored yet and stops
-    /// the ones that disappeared. With `enabled` false, stops everything.
-    static func sync(enabled: Bool) {
+    /// Monitors exactly the connected multitouch devices whose registry ID is
+    /// in `trackpads`: starts the new ones, stops the others. An empty set
+    /// stops everything.
+    static func sync(trackpads: Set<UInt64>) {
         var live: [UInt: (AnyObject, UInt64)] = [:]
-        if enabled, let list = MTDeviceCreateList()?.takeRetainedValue() as? [AnyObject] {
+        if !trackpads.isEmpty, let list = MTDeviceCreateList()?.takeRetainedValue() as? [AnyObject] {
             for obj in list {
                 let dev = OpaquePointer(Unmanaged.passUnretained(obj).toOpaque())
                 var rid: UInt64 = 0
-                guard IORegistryEntryGetRegistryEntryID(MTDeviceGetService(dev), &rid) == KERN_SUCCESS, rid != 0 else { continue }
+                guard IORegistryEntryGetRegistryEntryID(MTDeviceGetService(dev), &rid) == KERN_SUCCESS,
+                      rid != 0, trackpads.contains(rid) else { continue }
                 live[UInt(bitPattern: dev)] = (obj, rid)
             }
         }

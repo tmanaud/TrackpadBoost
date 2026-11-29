@@ -2,8 +2,8 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// Settings of one trackpad, keyed by its product name (stable across reconnects,
-/// unlike the registry ID).
+/// Settings of one trackpad or mouse, keyed by `HIDBoost.Device.key` (its
+/// product name, stable across reconnects unlike the registry ID).
 struct PadConfig: Codable, Equatable {
     var enabled = true
     /// Both axes, relative to the system speed (the vertical one when split).
@@ -81,12 +81,16 @@ struct PadInfo: Identifiable, Equatable {
     let name: String
     let builtIn: Bool
     let transport: String
-    /// False for a trackpad that has settings but is not connected now.
+    let mouse: Bool
+    /// False for a trackpad that has settings but is not connected now (a
+    /// mouse is listed only while connected).
     let connected: Bool
-    var id: String { name }
+    /// The settings key (`HIDBoost.Device.key`).
+    var id: String { mouse ? HIDBoost.Device.mousePrefix + name : name }
 
     /// What a person calls it, not the raw HID product name.
     var title: String {
+        if mouse { return name }
         if builtIn { return "MacBook" }
         if name.localizedCaseInsensitiveContains("Magic Trackpad") { return "Magic Trackpad" }
         return name
@@ -107,8 +111,8 @@ final class Controller: ObservableObject {
     private var timers: [Timer] = []
     private var observers: [NSObjectProtocol] = []
     private var pendingSave: DispatchWorkItem?
-    /// Trackpads of the last scan; gains are written to these without rescanning.
-    private var found: [HIDBoost.Trackpad] = []
+    /// Devices of the last scan; gains are written to these without rescanning.
+    private var found: [HIDBoost.Device] = []
 
     @Published var enabled: Bool { didSet { changed() } }
     @Published var configs: [String: PadConfig] { didSet { changed() } }
@@ -123,8 +127,25 @@ final class Controller: ObservableObject {
     /// Config for a trackpad seen for the first time: the settings of the
     /// earlier single-config version if any, else the defaults.
     private let newPadConfig: PadConfig
+    /// Config for a mouse seen for the first time: the macOS speed, so
+    /// plugging a mouse in changes nothing until its slider is moved.
+    private static let newMouseConfig: PadConfig = { var c = PadConfig(); c.speed = 1; return c }()
+
+    /// Another copy of the app is already running: this one touches nothing
+    /// and quits (two copies would each take the other's boost as the macOS
+    /// speed and multiply it).
+    let duplicate: Bool
 
     init() {
+        let me = NSRunningApplication.current
+        duplicate = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .contains { $0.processIdentifier != me.processIdentifier && !$0.isTerminated }
+        if duplicate {
+            enabled = false
+            configs = [:]
+            newPadConfig = PadConfig()
+            return
+        }
         d.register(defaults: ["enabled": true])
         enabled = d.bool(forKey: "enabled")
         var legacy = PadConfig()
@@ -158,11 +179,15 @@ final class Controller: ObservableObject {
         })
     }
 
-    func config(_ name: String) -> PadConfig { configs[name] ?? newPadConfig }
+    /// The settings of a device, by `HIDBoost.Device.key`.
+    func config(_ key: String) -> PadConfig {
+        configs[key] ?? (key.hasPrefix(HIDBoost.Device.mousePrefix) ? Self.newMouseConfig : newPadConfig)
+    }
 
-    func setConfig(_ name: String, _ new: PadConfig) {
-        let updated = config(name).updated(to: new)
-        if configs[name] != updated { configs[name] = updated }
+    func setConfig(_ key: String, _ new: PadConfig) {
+        var updated = config(key).updated(to: new)
+        if key.hasPrefix(HIDBoost.Device.mousePrefix) { updated.horizontal = false } // one speed for a mouse
+        if configs[key] != updated { configs[key] = updated }
     }
 
     /// A setting changed: write the gains now, save a moment later (a slider
@@ -181,20 +206,27 @@ final class Controller: ObservableObject {
         d.set(try? JSONEncoder().encode(configs), forKey: "pads")
     }
 
-    /// Reads the connected trackpads, then writes the gains.
+    /// Reads the connected trackpads and mice, then writes the gains.
     func rescan() {
         guard let list = hid.scan() else {
-            status = "Cannot read the trackpads"
+            status = "Cannot read the trackpads and mice"
             return // keep the last list: a failed read is not a disconnection
         }
         found = list
-        list.forEach(hid.recover)
-        var info = list.map { PadInfo(name: $0.name, builtIn: $0.builtIn, transport: $0.transport, connected: true) }
-        let names = Set(info.map(\.name))
-        info += configs.keys.filter { !names.contains($0) }.map {
-            PadInfo(name: $0, builtIn: $0.localizedCaseInsensitiveContains("Internal"), transport: "", connected: false)
+        hid.recover(list)
+        // One card per key: a device can expose several pointer services
+        // under one product name (a USB receiver), which share its settings.
+        var info: [PadInfo] = []
+        for d in list where !info.contains(where: { $0.id == d.key }) {
+            info.append(PadInfo(name: d.name, builtIn: d.builtIn, transport: d.transport, mouse: d.mouse, connected: true))
         }
-        info.sort { ($0.connected ? 0 : 1, $0.builtIn ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.builtIn ? 0 : 1, $1.name) }
+        let keys = Set(info.map(\.id))
+        // Disconnected trackpads keep their card; disconnected mice are hidden.
+        info += configs.keys.filter { !keys.contains($0) && !$0.hasPrefix(HIDBoost.Device.mousePrefix) }.map {
+            PadInfo(name: $0, builtIn: $0.localizedCaseInsensitiveContains("Internal"), transport: "", mouse: false, connected: false)
+        }
+        func rank(_ p: PadInfo) -> (Int, Int, Int, String) { (p.connected ? 0 : 1, p.mouse ? 1 : 0, p.builtIn ? 0 : 1, p.name) }
+        info.sort { rank($0) < rank($1) }
         if info != pads { pads = info }
         applyGains(syncTouch: true)
     }
@@ -204,13 +236,15 @@ final class Controller: ObservableObject {
     private func applyGains(syncTouch: Bool = false) {
         let granted = AxisTap.hasPermission(prompt: false)
         if granted != hasPermission { hasPermission = granted }
-        func split(_ pad: HIDBoost.Trackpad) -> Bool {
-            let c = config(pad.name); return c.enabled && c.horizontal && abs(c.horizontalRatio - 1) > 0.001
+        func split(_ pad: HIDBoost.Device) -> Bool {
+            let c = config(pad.key); return !pad.mouse && c.enabled && c.horizontal && abs(c.horizontalRatio - 1) > 0.001
         }
         let wantTap = granted && enabled && found.contains(where: split)
         // Touch monitoring: resynced on each scan (devices come and go); on a
         // setting change, only started or stopped.
-        if syncTouch || wantTap == TouchActivity.monitored.isEmpty { TouchActivity.sync(enabled: wantTap) }
+        if syncTouch || wantTap == TouchActivity.monitored.isEmpty {
+            TouchActivity.sync(trackpads: wantTap ? Set(found.filter { !$0.mouse }.map(\.registryID)) : [])
+        }
         var tapOK = false
         var problem = ""
         if wantTap {
@@ -223,7 +257,7 @@ final class Controller: ObservableObject {
         var yScales: [UInt64: Double] = [:]
         let touch = TouchActivity.monitored
         for pad in found {
-            let c = config(pad.name)
+            let c = config(pad.key)
             guard granted, enabled, c.enabled else { hid.release(pad); continue }
             // The split needs the tap and touch monitoring of this trackpad; without
             // them, boosting X would boost Y too: fall back to one speed.
@@ -231,7 +265,7 @@ final class Controller: ObservableObject {
             if hid.apply(gain: c.speed * ratio, to: pad) {
                 if ratio != 1 { yScales[pad.registryID] = 1 / ratio }
             } else {
-                problem = "A trackpad refused the new speed"
+                problem = pad.mouse ? "A mouse refused the new speed" : "A trackpad refused the new speed"
             }
         }
         tap.yScales = yScales
@@ -263,13 +297,14 @@ final class Controller: ObservableObject {
     /// Restores every trackpad and stops the tap. Called on every way out:
     /// Quit, logout, and termination signals.
     func shutdown() {
+        guard !duplicate else { return }
         if pendingSave != nil { saveNow() }
         timers.forEach { $0.invalidate() }
         timers = []
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
         observers = []
         tap.stop()
-        TouchActivity.sync(enabled: false)
+        TouchActivity.sync(trackpads: [])
         hid.releaseAll()
     }
 

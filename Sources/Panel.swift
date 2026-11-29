@@ -2,8 +2,8 @@ import SwiftUI
 
 private let teal = Color(nsColor: Glyph.teal)
 
-/// The menu bar panel: header with the main switch, one card per trackpad,
-/// then login and quit. Text kept to a minimum. Until the Accessibility
+/// The menu bar panel: header with the main switch, one card per trackpad
+/// and per connected mouse, then login and quit. Text kept to a minimum. Until the Accessibility
 /// permission is given, a card asks for it and every setting is greyed out
 /// (visible, so the user sees what becomes adjustable).
 struct MenuView: View {
@@ -15,12 +15,12 @@ struct MenuView: View {
             if !c.hasPermission { PermissionCard(c: c) }
             Group {
                 ForEach(c.pads) { pad in
-                    PadCard(pad: pad, config: binding(pad.name))
+                    PadCard(pad: pad, config: binding(pad.id))
                         .disabled(!c.enabled)
                         .opacity(c.enabled ? 1 : 0.5)
                 }
                 if c.pads.isEmpty {
-                    Card { Text("No trackpad").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+                    Card { Text("No trackpad or mouse").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                 }
             }
             .disabled(!c.hasPermission)
@@ -53,8 +53,8 @@ struct MenuView: View {
         .tint(teal)
     }
 
-    private func binding(_ name: String) -> Binding<PadConfig> {
-        Binding(get: { c.config(name) }, set: { c.setConfig(name, $0) })
+    private func binding(_ key: String) -> Binding<PadConfig> {
+        Binding(get: { c.config(key) }, set: { c.setConfig(key, $0) })
     }
 }
 
@@ -100,7 +100,7 @@ private struct PadCard: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
-                    Image(systemName: pad.builtIn ? "laptopcomputer" : "hand.point.up.left.fill")
+                    Image(systemName: pad.mouse ? "computermouse.fill" : pad.builtIn ? "laptopcomputer" : "hand.point.up.left.fill")
                         .font(.system(size: 14))
                         .foregroundStyle(teal)
                         .frame(width: 28, height: 28)
@@ -113,7 +113,10 @@ private struct PadCard: View {
                     Toggle("", isOn: $config.enabled).labelsHidden().toggleStyle(.switch)
                 }
                 if config.enabled {
-                    if config.horizontal {
+                    if pad.mouse {
+                        // One speed: the event tap cannot tell a mouse's moves apart.
+                        SpeedRow(icon: "arrow.up.and.down.and.arrow.left.and.right", value: $config.speed)
+                    } else if config.horizontal {
                         SpeedRow(icon: "arrow.left.and.right", value: $config.horizontalSpeed)
                         LinkButton(split: $config.horizontal)
                         SpeedRow(icon: "arrow.up.and.down", value: $config.verticalSpeed)
@@ -254,7 +257,7 @@ private struct PermissionCard: View {
                         .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     Text("Permission required").font(.system(size: 14, weight: .semibold))
                 }
-                Text("TrackpadBoost needs Accessibility access to adjust your trackpads. Nothing works until it is allowed.")
+                Text("TrackpadBoost needs Accessibility access to adjust your trackpads and mice. Nothing works until it is allowed.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button { c.requestPermission() } label: {
                     Text("Allow Accessibility").frame(maxWidth: .infinity)
@@ -276,7 +279,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        for sig in [SIGTERM, SIGINT, SIGHUP] {
+        if controller.duplicate { NSApp.terminate(nil); return }
+        for sig in [SIGTERM, SIGINT, SIGHUP, SIGQUIT] {
             signal(sig, SIG_IGN)
             let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
             src.setEventHandler { [weak self] in

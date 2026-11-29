@@ -22,6 +22,10 @@ if [[ "$MODE" == "release" ]]; then
   if [[ -f .release.env ]]; then source ./.release.env; fi
   : "${RELEASE_IDENTITY:?set RELEASE_IDENTITY (environment or .release.env)}"
   : "${NOTARY_PROFILE:?set NOTARY_PROFILE (environment or .release.env)}"
+  # Ship only committed code.
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    echo "Uncommitted changes: commit them before a release" >&2; exit 1
+  fi
   IDENTITY="$RELEASE_IDENTITY"
 else
   if [[ -z "${IDENTITY:-}" && -f .signing-identity ]]; then IDENTITY=$(<.signing-identity); fi
@@ -59,7 +63,10 @@ fi
 if [[ "$MODE" == "install" ]]; then
   # SIGTERM: the app restores the trackpads before exiting. Wait for it.
   pkill -TERM -x TrackpadBoost || true
-  for i in {1..50}; do pgrep -x TrackpadBoost >/dev/null || break; sleep 0.1; done
+  for i in {1..100}; do pgrep -x TrackpadBoost >/dev/null || break; sleep 0.1; done
+  if pgrep -x TrackpadBoost >/dev/null; then
+    echo "TrackpadBoost is still running: quit it, then install again" >&2; exit 1
+  fi
   rm -rf ~/Applications/TrackpadBoost.app && mkdir -p ~/Applications && cp -R "$APP" ~/Applications/
   open ~/Applications/TrackpadBoost.app
 fi
