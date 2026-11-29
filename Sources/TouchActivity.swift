@@ -34,6 +34,7 @@ enum TouchActivity {
     /// in `trackpads`: starts the new ones, stops the others. An empty set
     /// stops everything.
     static func sync(trackpads: Set<UInt64>) {
+        if isPreview { return } // off-screen panel render: never monitor real devices
         var live: [UInt: (AnyObject, UInt64)] = [:]
         if !trackpads.isEmpty, let list = MTDeviceCreateList()?.takeRetainedValue() as? [AnyObject] {
             for obj in list {

@@ -274,6 +274,7 @@ final class Controller: ObservableObject {
 
     #if PREVIEW
     func previewPermission(_ v: Bool) { hasPermission = v }
+    func previewPads(_ p: [PadInfo]) { pads = p }
     #endif
 
     /// First click: the macOS prompt. Later clicks (the prompt shows only once):

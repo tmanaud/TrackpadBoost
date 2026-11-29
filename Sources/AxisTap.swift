@@ -41,6 +41,7 @@ final class AxisTap {
     /// Makes sure the tap exists and is enabled; returns whether it is.
     @discardableResult
     func start() -> Bool {
+        if isPreview { return true } // off-screen panel render: never tap real events
         if let t = tap {
             if CGEvent.tapIsEnabled(tap: t) { return true }
             CGEvent.tapEnable(tap: t, enable: true)

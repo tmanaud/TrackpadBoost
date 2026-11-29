@@ -51,3 +51,11 @@ enum Glyph {
         }
     }
 }
+
+/// True in off-screen renders of the panel (built with -D PREVIEW), which
+/// must never touch real devices or events.
+#if PREVIEW
+let isPreview = true
+#else
+let isPreview = false
+#endif

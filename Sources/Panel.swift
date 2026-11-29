@@ -37,7 +37,7 @@ struct MenuView: View {
                     Text("Open at login")
                     Spacer()
                     Toggle("", isOn: Binding(get: { c.launchAtLogin }, set: { c.setLaunchAtLogin($0) }))
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        .labelsHidden().panelSwitch().controlSize(.small)
                 }
                 Button { c.quit() } label: {
                     HStack { Text("Quit"); Spacer(); Text("⌘Q").foregroundStyle(.secondary) }.contentShape(Rectangle())
@@ -57,6 +57,31 @@ struct MenuView: View {
         Binding(get: { c.config(key) }, set: { c.setConfig(key, $0) })
     }
 }
+
+extension View {
+    /// The switch style of the panel. Off-screen renders (PREVIEW) draw it in
+    /// SwiftUI: ImageRenderer cannot draw the AppKit switch.
+    @ViewBuilder func panelSwitch() -> some View {
+        #if PREVIEW
+        toggleStyle(DrawnSwitch())
+        #else
+        toggleStyle(.switch)
+        #endif
+    }
+}
+
+#if PREVIEW
+private struct DrawnSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Capsule()
+            .fill(configuration.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+            .frame(width: 36, height: 20)
+            .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                Circle().fill(.white).shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5).padding(2)
+            }
+    }
+}
+#endif
 
 private struct Card<Content: View>: View {
     @ViewBuilder var content: Content
@@ -79,7 +104,7 @@ private struct Header: View {
                 .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text("TrackpadBoost").font(.system(size: 17, weight: .bold))
             Spacer()
-            Toggle("", isOn: $enabled).labelsHidden().toggleStyle(.switch).tint(.white.opacity(0.35))
+            Toggle("", isOn: $enabled).labelsHidden().panelSwitch().tint(.white.opacity(0.35))
                 .disabled(locked)
         }
         .foregroundStyle(.white)
@@ -110,7 +135,7 @@ private struct PadCard: View {
                         Image(systemName: "wifi.slash").font(.caption).foregroundStyle(.secondary).help("Not connected")
                     }
                     Spacer()
-                    Toggle("", isOn: $config.enabled).labelsHidden().toggleStyle(.switch)
+                    Toggle("", isOn: $config.enabled).labelsHidden().panelSwitch()
                 }
                 if config.enabled {
                     if pad.mouse {
