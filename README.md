@@ -138,7 +138,7 @@ build. `release` needs `RELEASE_IDENTITY` and `NOTARY_PROFILE`, from the
 environment or `.release.env` (not tracked); see the top of `build.sh`.
 
 Building with `-D PREVIEW` turns off every write to devices and every event
-tap. `tools/renderpanel.swift` uses it to render the panel off-screen.
+tap. `tools/renderpanel.swift` uses it to render the panel off-screen. The DMG window is laid out by `tools/dmg-settings.py` (dmgbuild, installed by `build.sh` in `build/.venv`) over `tools/dmg-background.tiff`, rendered from `tools/dmg-background.html`.
 
 The CI (`.github/workflows/build.yml`) builds every push and pull request,
 without secrets. Releases are made locally with `./build.sh release`, then

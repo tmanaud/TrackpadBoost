@@ -59,11 +59,16 @@ if [[ "$MODE" == "release" ]]; then
   xcrun stapler staple "$APP"
   xcrun stapler validate "$APP"
   spctl --assess --type execute --verbose=2 "$APP"
-  # 2. The disk image: the app and a shortcut to drag it onto.
-  mkdir -p "$ICONTMP/dmg"
-  ditto "$APP" "$ICONTMP/dmg/TrackpadBoost.app"
-  ln -s /Applications "$ICONTMP/dmg/Applications"
-  hdiutil create -volname "TrackpadBoost" -srcfolder "$ICONTMP/dmg" -fs APFS -format UDZO -ov "$ICONTMP/release.dmg" >/dev/null
+  # 2. The disk image: the app, a shortcut to drag it onto, and the window
+  #    background (tools/dmg-background.html, rendered to
+  #    tools/dmg-background.tiff), laid out by dmgbuild (tools/dmg-settings.py)
+  #    in a virtual environment of its own under build/.
+  if [[ ! -x build/.venv/bin/dmgbuild ]]; then
+    python3 -m venv build/.venv
+    build/.venv/bin/pip install -q "dmgbuild==2.0.0"
+  fi
+  build/.venv/bin/dmgbuild -s tools/dmg-settings.py -D app="$APP" \
+    -D background=tools/dmg-background.tiff "TrackpadBoost" "$ICONTMP/release.dmg"
   codesign --force --timestamp --sign "$IDENTITY" "$ICONTMP/release.dmg"
   notarize "$ICONTMP/release.dmg"
   xcrun stapler staple "$ICONTMP/release.dmg"
