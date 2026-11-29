@@ -36,7 +36,7 @@ movements precise.
   crashes.
 - No network connection.
 
-<img src="docs/menubar.png" alt="TrackpadBoost in the macOS menu bar, next to the clock, its panel open: MacBook trackpad at ×2.3, Magic Trackpad not connected.">
+<img src="docs/menubar.png" width="506" alt="TrackpadBoost in the macOS menu bar, next to the clock, its panel open: MacBook trackpad at ×2.3, Magic Trackpad not connected.">
 
 ## Install
 
